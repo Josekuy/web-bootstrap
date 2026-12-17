@@ -1,0 +1,115 @@
+.admin-perfil {
+  max-width: 1000px;
+}
+
+.admin-perfil fieldset,
+.admin-perfil__campos > * {
+  min-width: 0;
+}
+
+.admin-perfil__controles {
+  margin-bottom: 1.25rem;
+  padding-block: 0.9rem;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.admin-perfil__barra,
+.admin-perfil__porcentaje,
+.admin-perfil__vista-icono {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.admin-perfil__barra {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.admin-perfil .admin__bloque + .admin__bloque {
+  margin-top: 1.5rem;
+}
+
+.admin-perfil__lista {
+  display: grid;
+  gap: 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-perfil__fila {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.admin-perfil__titulo-fila {
+  margin-bottom: 1rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.admin-perfil__titulo-fila::first-letter {
+  text-transform: uppercase;
+}
+
+.admin-perfil__campos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.admin-perfil__ancho {
+  grid-column: 1 / -1;
+}
+
+.admin-perfil__porcentaje input {
+  width: 5.5rem;
+  flex-shrink: 0;
+}
+
+.admin-perfil__porcentaje progress {
+  width: 100%;
+  min-width: 0;
+  height: 0.75rem;
+  accent-color: var(--color-accent-text);
+}
+
+.admin-perfil__vista-icono {
+  color: var(--color-muted);
+}
+
+.admin-perfil__vista-icono :is(img, svg) {
+  width: 2.5rem;
+  height: 2.5rem;
+  object-fit: contain;
+}
+
+.admin-perfil__retrato {
+  display: block;
+  width: min(100%, 220px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+@media (min-width: 640px) {
+  .admin-perfil__campos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 992px) and (min-height: 640px) {
+  .admin-perfil__controles {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
+  .admin-perfil :is(h2, input, select, textarea, button) {
+    scroll-margin-top: 9rem;
+  }
+}

@@ -12,6 +12,7 @@ import { crearProteccionAcceso, crearRutasAcceso } from "./modules/auth/rutas.js
 import { crearRutasFotografias } from "./modules/fotografias/rutas.js";
 import { crearRutasIlustraciones } from "./modules/ilustraciones/rutas.js";
 import { crearRutasProyectos } from "./modules/proyectos/rutas.js";
+import { crearRutasPerfil } from "./modules/perfil/rutas.js";
 import { crearAlmacenesSupabase } from "./modules/imagenes/almacenamiento-supabase.js";
 
 // Inyectar configuración y pool permite probar la API con una base separada.
@@ -113,6 +114,11 @@ export async function crearAplicacion({ configuracion, pool }) {
   app.use(crearRutasProyectos({
     pool,
     directorioImagenes: directorioProyectos,
+    exigirAdmin: proteccion.exigirAdmin,
+    exigirCsrf: proteccion.exigirCsrf,
+  }));
+  app.use(crearRutasPerfil({
+    pool,
     exigirAdmin: proteccion.exigirAdmin,
     exigirCsrf: proteccion.exigirCsrf,
   }));

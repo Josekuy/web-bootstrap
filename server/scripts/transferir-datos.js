@@ -5,11 +5,12 @@ import { pathToFileURL } from 'node:url'
 import { cargarConfiguracion, raizProyecto } from '../src/configuracion.js'
 import { crearPool } from '../src/base-datos.js'
 import { NOMBRE_IMAGEN } from '../src/modules/imagenes/nombres.js'
+import { validarPerfil } from '../src/modules/perfil/validacion.js'
 
 const columnasGaleria = ['id', 'titulo', 'descripcion', 'nombre_archivo', 'imagen_alt', 'orden', 'estado',
   'ancho', 'alto', 'tamano', 'fecha_creacion', 'fecha_actualizacion']
 // Ningún nombre de tabla o columna procede del paquete ni de argumentos del usuario.
-export const TABLAS_TRANSFERIBLES = Object.freeze({
+const TABLAS_VERSION_1 = Object.freeze({
   tecnologias: ['id', 'nombre'],
   proyectos: ['id', 'slug', 'titulo', 'resumen', 'descripcion', 'categoria', 'nombre_archivo', 'imagen_externa',
     'imagen_alt', 'orden', 'estado', 'ancho', 'alto', 'tamano', 'url_proyecto', 'url_repositorio', 'fecha_creacion', 'fecha_actualizacion'],
@@ -18,6 +19,10 @@ export const TABLAS_TRANSFERIBLES = Object.freeze({
   ilustraciones: [...columnasGaleria],
   fotografias: [...columnasGaleria],
   importaciones_datos: ['nombre', 'aplicada_en'],
+})
+export const TABLAS_TRANSFERIBLES = Object.freeze({
+  ...TABLAS_VERSION_1,
+  perfil: ['id', 'revision', 'contenido'],
 })
 for (const columnas of Object.values(TABLAS_TRANSFERIBLES)) Object.freeze(columnas)
 const recursos = ['proyectos', 'ilustraciones', 'fotografias']
@@ -52,6 +57,19 @@ function urlValida(valor, soloHttps = true) {
 
 function validarFila(tabla, fila) {
   exigir(clavesExactas(fila, TABLAS_TRANSFERIBLES[tabla]), 'El paquete contiene columnas no permitidas o incompletas.')
+  if (tabla === 'perfil') {
+    exigir(fila.id === 1 && entero(fila.revision, true), 'El perfil necesita el identificador único 1 y una revisión positiva.')
+    exigir(typeof fila.contenido === 'string' && Buffer.byteLength(fila.contenido, 'utf8') <= 64 * 1024,
+      'El documento del perfil debe contener texto JSON de hasta 64 KB.')
+    try {
+      const documento = JSON.parse(fila.contenido)
+      exigir(objeto(documento) && !Object.hasOwn(documento, 'revision'))
+      validarPerfil({ ...documento, revision: fila.revision })
+    } catch {
+      throw new ErrorTransferencia('El documento del perfil no es válido o contiene una revisión embebida.')
+    }
+    return
+  }
   for (const [columna, valor] of Object.entries(fila)) {
     let valido
     if (['id', 'proyecto_id', 'tecnologia_id'].includes(columna)) valido = entero(valor, true)
@@ -81,15 +99,17 @@ function validarFila(tabla, fila) {
 
 export function validarManifiesto(manifiesto) {
   exigir(clavesExactas(manifiesto, ['version', 'creado_en', 'datos', 'imagenes']))
-  exigir(manifiesto.version === 1 && typeof manifiesto.creado_en === 'string'
+  exigir([1, 2].includes(manifiesto.version) && typeof manifiesto.creado_en === 'string'
     && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(manifiesto.creado_en)
     && !Number.isNaN(Date.parse(manifiesto.creado_en))
     && new Date(manifiesto.creado_en).toISOString() === manifiesto.creado_en)
-  exigir(clavesExactas(manifiesto.datos, Object.keys(TABLAS_TRANSFERIBLES)))
+  const tablas = manifiesto.version === 1 ? TABLAS_VERSION_1 : TABLAS_TRANSFERIBLES
+  exigir(clavesExactas(manifiesto.datos, Object.keys(tablas)))
   const identificadores = {}
-  for (const tabla of Object.keys(TABLAS_TRANSFERIBLES)) {
+  for (const tabla of Object.keys(tablas)) {
     const filas = manifiesto.datos[tabla]
     exigir(Array.isArray(filas))
+    if (tabla === 'perfil') exigir(filas.length <= 1, 'El paquete no puede contener varios perfiles.')
     const ids = new Set()
     const clavesUnicas = new Set()
     const archivos = new Set()
@@ -198,7 +218,7 @@ export async function exportarDatos({ pool, configuracion, directorio = path.joi
   try {
     await conexion.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
     await conexion.query('START TRANSACTION WITH CONSISTENT SNAPSHOT')
-    const manifiesto = { version: 1, creado_en: new Date().toISOString(), datos: {}, imagenes: [] }
+    const manifiesto = { version: 2, creado_en: new Date().toISOString(), datos: {}, imagenes: [] }
     for (const [tabla, columnas] of Object.entries(TABLAS_TRANSFERIBLES)) {
       const [filas] = await conexion.execute('SELECT ' + columnas.join(', ') + ' FROM ' + tabla)
       // Proyección explícita: también elimina propiedades adicionales de adaptadores de BD.
@@ -244,8 +264,8 @@ function validarDestino(configuracion) {
     && !host.endsWith('.localhost') && !/^127(?:\.\d{1,3}){3}$/u.test(host),
   'La importación requiere una base remota; no se permite sobrescribir el origen local.')
 }
-async function exigirTablasVacias(conexion) {
-  for (const [tabla, columnas] of Object.entries(TABLAS_TRANSFERIBLES)) {
+async function exigirTablasVacias(conexion, tablas) {
+  for (const [tabla, columnas] of Object.entries(tablas)) {
     const [filas] = await conexion.execute('SELECT ' + columnas[0] + ' FROM ' + tabla + ' LIMIT 1 FOR UPDATE')
     exigir(filas.length === 0, 'La base de destino ya contiene datos. La importación no borra ni sobrescribe registros.')
   }
@@ -255,11 +275,13 @@ export async function importarDatos({ pool, configuracion, directorio, almacenes
   validarDestino(configuracion)
   // Todos los datos y bytes se validan antes de acceder al destino; se conservan en memoria.
   const { manifiesto, archivos } = await validarPaquete(directorio)
+  // Los paquetes antiguos no contienen el perfil y nunca deben tocar el del destino.
+  const tablas = manifiesto.version === 1 ? TABLAS_VERSION_1 : TABLAS_TRANSFERIBLES
   const conexion = await pool.getConnection()
   let confirmando = false
   try {
     await conexion.beginTransaction()
-    await exigirTablasVacias(conexion)
+    await exigirTablasVacias(conexion, tablas)
     await conexion.rollback()
     for (const imagen of manifiesto.imagenes) {
       const almacen = almacenes[imagen.recurso]
@@ -277,8 +299,8 @@ export async function importarDatos({ pool, configuracion, directorio, almacenes
       }
     }
     await conexion.beginTransaction()
-    await exigirTablasVacias(conexion)
-    for (const [tabla, columnas] of Object.entries(TABLAS_TRANSFERIBLES)) {
+    await exigirTablasVacias(conexion, tablas)
+    for (const [tabla, columnas] of Object.entries(tablas)) {
       const sentencia = 'INSERT INTO ' + tabla + ' (' + columnas.join(', ') + ') VALUES (' + columnas.map(() => '?').join(', ') + ')'
       for (const fila of manifiesto.datos[tabla]) await conexion.execute(sentencia, columnas.map((columna) => fila[columna]))
     }

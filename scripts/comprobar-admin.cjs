@@ -135,8 +135,13 @@ async function ejecutar() {
   await navegador.pulsar(".admin__acceso button[type=submit]");
   await navegador.esperarHasta(() => navegador.evaluar("!!document.querySelector('#gestion-ilustraciones') && !document.querySelector('#admin-usuario')"), "acceso al panel");
   await activarGaleria();
-  await verificar("['proyectos', 'ilustraciones', 'fotografias'].every(recurso => !!document.querySelector('[data-seccion=\"' + recurso + '\"]'))", "las tres secciones están disponibles");
+  await verificar("['proyectos', 'sobre-mi', 'ilustraciones', 'fotografias'].every(recurso => !!document.querySelector('[data-seccion=\"' + recurso + '\"]'))", "las cuatro secciones están disponibles");
+  etapa = "lectura del perfil";
+  await navegador.pulsar('[data-seccion="sobre-mi"]');
+  await navegador.esperarHasta(() => navegador.evaluar("!!document.querySelector('#formulario-perfil')"), "carga del perfil guardado");
+  await verificar("location.hash === '#sobre-mi' && document.querySelectorAll('#formulario-perfil section').length === 4 && document.querySelector('#perfil-guardar').disabled", "el editor muestra los cuatro apartados sin cambios pendientes");
   await verificar("(() => { const ids = [...document.querySelectorAll('[id]')].map(elemento => elemento.id); return ids.length === new Set(ids).size; })()", "los gestores montados utilizan identificadores diferentes");
+  await activarGaleria();
   const cookies = await navegador.enviar("Network.getCookies", { urls: [origen] });
   cookieSesion = cookies.cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
   comprobaciones += 1;

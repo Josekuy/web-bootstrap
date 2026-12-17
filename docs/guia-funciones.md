@@ -14,7 +14,7 @@ Los nombres propios están en español. Los archivos existentes conservan sus no
 | `src/components/ProjectDetail.jsx` | `DetalleProyecto` | Mostrar la ficha en un modal de Bootstrap, con enlaces reales cuando estén configurados. |
 | `src/components/ThemeToggle.jsx` | `SelectorTema` | Aplicar y guardar el tema claro u oscuro. |
 | `src/components/AnimationLab.jsx` | `LaboratorioAnimacion` | Ajustar y animar la fila de cuadrados. |
-| `src/components/SobreMi.jsx` | `SobreMi` | Mostrar la biografía configurada. |
+| `src/components/SobreMi.jsx` | `SobreMi`, `Trayectoria`, `Habilidades`, `Herramientas`, `useEntradaPerfil` | Mostrar la biografía, el retrato y los apartados del perfil. Adaptar las animaciones a la preferencia de movimiento reducido. |
 | `src/components/Ilustracion.jsx` | `Ilustracion` | Conservar el carrusel Swiper para las ilustraciones de la API, con controles, estados y más resultados. |
 | `src/components/Fotografia.jsx` | `Fotografia` | Mostrar el book de fotografía con imágenes completas según su orientación y visor ampliado. |
 | `src/components/Contacto.jsx` | `Contacto` | Mostrar los canales de contacto configurados. |
@@ -39,7 +39,9 @@ En `Fotografia`, `describirOrientacion` distingue imágenes verticales, cuadrada
 | `src/hooks/useFotografias.js`, `src/hooks/useIlustraciones.js` | `useFotografias`, `useIlustraciones` | Seleccionar la ruta y el nombre de la colección para el hook común. |
 | `src/hooks/useProyectos.js` | `useProyectos`, `cargarPagina`, `cargarMas`, `reintentar` | Aplicar el mismo recorrido a proyectos publicados, sin recurrir a datos locales si la API falla. |
 | `src/services/api.js` | `solicitarApi` | Centralizar cookies, cabecera CSRF, cuerpos JSON o `FormData` y errores comprensibles. |
-| `src/admin/PanelAdmin.jsx` | `PanelAdmin`, `cambiarSeccion` | Coordinar la sesión y las secciones de proyectos, ilustración y fotografía. |
+| `src/admin/PanelAdmin.jsx` | `PanelAdmin`, `cambiarSeccion` | Coordinar la sesión y las cuatro secciones del panel. |
+| `src/hooks/usePerfil.js` | `usePerfil` | Consultar la versión pública del perfil y reintentar en caso de error. |
+| `src/admin/GestionPerfil.jsx` | `GestionPerfil` | Editar y ordenar las listas, previsualizar imágenes y guardar el perfil completo. |
 | `src/admin/AccesoAdmin.jsx` | `AccesoAdmin`, `enviarAcceso` | Recoger las credenciales y enviar el acceso. |
 | `src/admin/galerias.js` | `galerias` | Definir nombres, recursos e identificadores de cada galería. |
 | `src/admin/GestionGaleria.jsx` | `GestionGaleria`, `guardarObra`, `editarObra`, `eliminarObra`, `limpiarFormulario`, `informarResultadoIncierto` | Mantener listado y formulario independientes por colección y coordinar sus operaciones. |
@@ -85,4 +87,4 @@ Cada recurso tiene su carpeta privada: `server/storage/ilustraciones/`, `fotogra
 
 Los métodos `get`, `set`, `destroy` y `touch` de `AlmacenSesionesMysql` mantienen esos nombres porque los requiere `express-session`. Lo mismo sucede con `useState`, `useRef`, `useEffect`, `lazy` y `Suspense` de React; `Collapse` y `Modal` de Bootstrap; `createTimeline` y `createAnimatable` de Anime.js; y `Router`, `execute`, `commit` o `rollback` en el backend. Las propiedades JSX como `className`, `onClick` y `aria-label` conservan también su sintaxis oficial.
 
-Para cambiar contenido: los textos siguen en `src/data/contenido.js`; proyectos, ilustraciones y fotografías se gestionan desde sus secciones de `/admin` y se guardan en MySQL mediante la API. La copia de `server/semillas/proyectos-iniciales.js` solo sirve para importar los datos antiguos, no para alimentar la portada ni actualizar registros existentes. Consulta [contrato-datos.md](contrato-datos.md) para sus campos.
+La navegación, la presentación y el contacto se editan en `src/data/contenido.js`. Proyectos, Sobre mí, ilustraciones y fotografías se gestionan desde `/admin` y se guardan en MySQL mediante la API. La copia de `server/semillas/proyectos-iniciales.js` solo sirve para importar los datos antiguos. Consulta [contrato-datos.md](contrato-datos.md) para sus campos.

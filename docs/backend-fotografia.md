@@ -1,6 +1,6 @@
-# Backend de proyectos, ilustración y fotografía
+# Backend de proyectos, Sobre mí, ilustración y fotografía
 
-La portada obtiene proyectos, ilustraciones y fotografías mediante Express 5 y MySQL/MariaDB; `/admin` permite gestionar los tres recursos. Solo los textos permanecen en un archivo local. Este documento describe la implementación y su preparación para un despliegue; no implica que esté publicada en un servidor de producción.
+La portada obtiene proyectos, perfil, ilustraciones y fotografías mediante Express 5 y MySQL/MariaDB. El panel `/admin` permite gestionar los cuatro recursos. Para desarrollar la interfaz con la API compartida y un `.env` mínimo, sigue el [arranque del README](../README.md).
 
 El flujo para compartir contenido entre equipos usando Render Free, TiDB y un bucket privado de Supabase está en [Datos compartidos](datos-compartidos.md). El almacenamiento local continúa siendo la opción por defecto. `IMAGE_STORAGE=supabase` sustituye las operaciones de archivo por almacenamiento remoto privado y conserva las comprobaciones de publicación y sesión de la API.
 
@@ -24,7 +24,8 @@ flowchart LR
 | `server/src/modules/imagenes/` | Procesamiento y entrega autorizada de archivos. |
 | `server/migrations/` | Cambios versionados de esquema. |
 | `src/services/api.js`, `src/hooks/useGaleriaPublica.js`, `src/hooks/useFotografias.js`, `src/hooks/useIlustraciones.js`, `src/hooks/useProyectos.js` | Peticiones del navegador y paginación pública. |
-| `src/admin/` | Acceso y tres secciones. `GestionGaleria`, `FormularioObra` y `ListadoObras` comparten la gestión de ilustraciones y fotografías. |
+| `server/src/modules/perfil/` | Validación, lecturas y guardado por revisión en la tabla `perfil` de la migración `006_perfil.sql`. |
+| `src/admin/` | Acceso y cuatro secciones. `GestionPerfil` edita Sobre mí. `GestionGaleria`, `FormularioObra` y `ListadoObras` comparten la gestión de ilustraciones y fotografías. |
 | `server/semillas/proyectos-iniciales.js` | Datos antiguos para importación; no se incluyen como fuente de la portada. |
 
 La API usa un pool de conexiones y una cuenta con permisos DML (`SELECT`, `INSERT`, `UPDATE`, `DELETE`). Las sesiones se guardan en BD, las contraseñas mediante scrypt con sal aleatoria y la cookie es HttpOnly y SameSite Strict. En producción también es Secure. El login cambia el identificador de sesión y renueva el token CSRF.
@@ -33,50 +34,59 @@ La API usa un pool de conexiones y una cuenta con permisos DML (`SELECT`, `INSER
 
 ## Preparación y comandos
 
-Requiere Node 22.12 o posterior y MySQL/MariaDB. La instalación local utiliza XAMPP con MariaDB 10.4 en el puerto 3306.
+Se recomienda Node 24.x, la misma rama configurada en Render. MySQL/MariaDB es necesario para ejecutar el backend local; la instalación de referencia utiliza XAMPP con MariaDB 10.4 en el puerto 3306. En PowerShell, si se bloquea `npm.ps1`, utiliza `npm.cmd` en los comandos siguientes.
 
 | Comando | Función |
 | --- | --- |
-| `npm install` | Instala dependencias de frontend y backend. |
-| `npm run configurar:local` | Crea `.env` con secretos aleatorios sin imprimirlos ni sobrescribirlo. |
+| `npm ci` | Instala las versiones de frontend y backend fijadas en `package-lock.json`. |
+| `npm run configurar:local` | Crea `.env` con secretos aleatorios si no existe. No sobrescribe ni completa un archivo existente. |
 | `npm run db:preparar` | Crea la base principal, aplica migraciones, concede permisos y traslada las imágenes existentes a Ilustración. |
+| `npm run db:remota` | Aplica migraciones a una base remota ya creada, con TLS y la conexión activa. Consulta [Datos compartidos](datos-compartidos.md) para seleccionar `.env.remoto`. |
 | `npm run db:pruebas` | Prepara exclusivamente el esquema de `DB_TEST_NAME`, sin trasladar archivos reales. |
 | `npm run admin:crear` | Crea el usuario de `.env`; conserva una cuenta existente. |
 | `npm run proyectos:importar` | Importa una sola vez los cuatro proyectos antiguos, sin sobrescribir slugs existentes. |
 | `npm run api` | API en modo observación, por defecto `127.0.0.1:3001`. |
-| `npm run dev` | API y Vite juntos con `concurrently`; `Ctrl+C` detiene ambos. Requiere MySQL activo. |
-| `npm run dev:web` | Solo Vite en 5173, con proxy `/api` hacia 3001; requiere iniciar la API aparte. |
+| `npm run dev` | API y Vite juntos con `concurrently`; `Ctrl+C` detiene ambos. Requiere configuración completa y MySQL activo; para usar esa API, deja `API_PROXY_TARGET` vacío. |
+| `npm run dev:web` | Solo Vite en 5173. `API_PROXY_TARGET` selecciona la API compartida; vacío usa `127.0.0.1:3001` y requiere iniciar Express aparte. |
+| `npm run test:compartido` | Comprueba proxy, almacenamiento Supabase y transferencias con servicios simulados, sin BD ni credenciales externas. |
 | `npm run test:api` | Pruebas de imágenes, validación, migración de archivos e integración de las dos galerías y proyectos con BD. |
-| `npm run comprobar:navegador` | Comprueba la portada con API y Vite activos. |
-| `npm run comprobar:admin` | Comprueba la gestión de ilustraciones con API y Vite activos. |
-| `npm run comprobar:admin:fotografia` | Comprueba la gestión de la colección de fotografías. |
-| `npm run comprobar:proyectos` | Comprueba la gestión de proyectos con API y Vite activos. |
-| `npm run comprobar:ilustracion` | Comprueba el carrusel; `comprobar:galeria` conserva el comando anterior. |
+| `npm run comprobar:navegador` | Comprueba la portada con Vite y la API seleccionada disponibles. |
+| `npm run comprobar:admin` | Comprueba la gestión de Ilustración con API y Vite locales; necesita `ADMIN_*` y crea, modifica y borra su obra de prueba. |
+| `npm run comprobar:admin:fotografia` | Mismo recorrido administrativo para Fotografía. |
+| `npm run comprobar:proyectos` | Comprueba la gestión de proyectos con API y Vite locales; necesita `ADMIN_*` y crea, modifica y borra su proyecto de prueba. |
+| `npm run comprobar:ilustracion` | Comprueba el carrusel de Ilustración con respuestas sintéticas en el navegador, sin escribir en la BD. |
+| `npm run comprobar:galeria` | Comprueba el book y el visor de Fotografía con respuestas sintéticas en el navegador, sin escribir en la BD. |
 | `npm run build` | Genera el frontend en `dist/`. |
 | `npm start` | Inicia Express sin observación; en producción sirve también `dist/`. |
 
-Tras instalar y generar `.env`, inicia MySQL y ajusta las variables de conexión si procede. Ejecuta `db:preparar` y `admin:crear`; usa después `proyectos:importar` si quieres migrar los ejemplos originales. Ejecuta `npm run dev` y abre `/admin` desde Vite. Para trabajar en terminales distintas usa `npm run api` y `npm run dev:web`, sin mantener simultáneamente el arranque conjunto. Las credenciales iniciales están en `ADMIN_USUARIO` y `ADMIN_CONTRASENA` del archivo local; no se incluyen aquí ni se imprimen en los comandos.
+Para preparar el backend local desde cero, instala las dependencias y genera el `.env` completo. Si ya tienes el `.env` mínimo del modo compartido, conserva una copia con otro nombre ignorado, como `.env.compartido`, antes de sustituirlo; `configurar:local` necesita que `.env` no exista para generarlo. Si recuperas una instalación local anterior, conserva sus credenciales reales: generar otras no cambia las contraseñas existentes en MySQL ni en el panel.
+
+Inicia MySQL, revisa las variables de conexión y deja `API_PROXY_TARGET` vacío. Ejecuta `db:preparar` y `admin:crear`; usa después `proyectos:importar` si quieres migrar los ejemplos originales. Ejecuta `npm run dev` y abre `/admin` desde Vite. Para trabajar en terminales distintas usa `npm run api` y `npm run dev:web`, sin mantener simultáneamente el arranque conjunto. Las credenciales iniciales están en `ADMIN_USUARIO` y `ADMIN_CONTRASENA` del archivo local; no se incluyen aquí ni se imprimen en los comandos. La preparación remota utiliza otro procedimiento y se describe en [Datos compartidos](datos-compartidos.md).
 
 El error de Vite `ECONNREFUSED 127.0.0.1:3001` indica que Express no está escuchando en ese destino. Revisa el bloque `API` de la terminal: MySQL debe estar activo en XAMPP y los datos de conexión de `.env` deben ser correctos. El proxy no sustituye al proceso del backend.
 
 ### Configuración
 
-| Variables | Uso |
-| --- | --- |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Conexión de la aplicación; por defecto base `portfolio_react`. |
-| `DB_TEST_NAME` | Base separada de integración, por defecto `portfolio_react_pruebas`; no puede coincidir con la principal. |
-| `DB_ADMIN_USER`, `DB_ADMIN_PASSWORD` | Cuenta con permisos para crear esquema y conceder permisos; solo la usa el script de preparación. |
-| `ADMIN_USUARIO`, `ADMIN_CONTRASENA` | Creación inicial de administrador, no restablecimiento de contraseñas. |
-| `SESSION_SECRET` | Firma de sesiones, mínimo 32 caracteres; generado por la configuración local. |
-| `DB_SSL`, `DB_SSL_CA_FILE` | TLS verificado para la base remota (`DB_SSL=1`); CA adicional opcional. |
-| `IMAGE_STORAGE`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET` | Proveedor `local` o `supabase`; URL, clave de servidor y bucket privado de imágenes. `SUPABASE_SERVICE_ROLE_KEY` se admite para configuraciones antiguas. |
-| `STORAGE_ROOT` | Raíz alternativa de los tres directorios de imágenes locales; relativa al proyecto o absoluta. |
-| `API_PROXY_TARGET` | Origen de la API para Vite y preview; por defecto API local. Un servidor compartido exige HTTPS y abre el panel en ese origen. |
-| `HOST`, `PORT` | Dirección de escucha de Express. |
-| `APP_ORIGINS` | Lista separada por comas de los orígenes permitidos para escrituras. |
-| `SERVER_ENV`, `NODE_ENV`, `TRUST_PROXY` | Modo del servidor y confianza en un proxy inverso. Usa `SERVER_ENV=development` en `.env`; reserva `NODE_ENV=production` para el proceso de despliegue. |
+El `.env` mínimo de la interfaz y la plantilla completa `.env.example` sirven para modos distintos. Vite solo necesita `API_PROXY_TARGET` para consultar la API compartida; las credenciales de esa API permanecen en el servidor que la ejecuta.
+
+| Variables | Quién las utiliza | Uso |
+| --- | --- | --- |
+| `API_PROXY_TARGET` | Vite y preview | Origen de la API; por defecto API local. Un servidor compartido exige HTTPS y abre el panel en ese origen. No configura la conexión de Express ni sus scripts. |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | API y scripts de BD | Conexión de la aplicación; por defecto base `portfolio_react`. |
+| `DB_TEST_NAME` | Preparación y pruebas de integración | Base separada, por defecto `portfolio_react_pruebas`; no puede coincidir con la principal. |
+| `DB_ADMIN_USER`, `DB_ADMIN_PASSWORD` | Preparación local de BD | Cuenta con permisos para crear esquema y conceder permisos; no la utiliza la API habitual. |
+| `ADMIN_USUARIO`, `ADMIN_CONTRASENA` | Creación de administrador y comprobadores del panel | Creación inicial, no restablecimiento de contraseñas. Los comprobadores necesitan credenciales de una cuenta existente. |
+| `SESSION_SECRET` | API y scripts que cargan su configuración | Firma de sesiones, mínimo 32 caracteres; generado por la configuración local. |
+| `DB_SSL`, `DB_SSL_CA_FILE` | API y scripts de conexión remota | TLS verificado para la base remota (`DB_SSL=1`); CA adicional opcional. |
+| `IMAGE_STORAGE`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET` | API y transferencia de imágenes | Proveedor `local` o `supabase`; URL, clave de servidor y nombre exacto del bucket privado. `SUPABASE_SERVICE_ROLE_KEY` se admite para configuraciones antiguas. |
+| `STORAGE_ROOT` | Almacenamiento local de la API y sus scripts | Raíz alternativa de los tres directorios de imágenes; relativa al proyecto o absoluta. |
+| `HOST`, `PORT` | API | Dirección de escucha de Express. |
+| `APP_ORIGINS` | API | Lista separada por comas de los orígenes permitidos para escrituras. |
+| `SERVER_ENV`, `NODE_ENV`, `TRUST_PROXY` | Ejecución de la API | Modo del servidor y confianza en un proxy inverso. Usa `SERVER_ENV=development` en `.env`; reserva `NODE_ENV=production` para el proceso de despliegue. |
 
 `.env` y `server/storage/` están ignorados por Git; `.env.example` solo contiene la plantilla. Los secretos se leen desde Node, nunca mediante variables `VITE_*`. Cambiar la contraseña en `.env` no modifica una cuenta administrativa ya creada ni la contraseña de un usuario MySQL existente.
+
+Con Supabase, define explícitamente `SUPABASE_STORAGE_BUCKET` con el nombre exacto del bucket existente. `render.yaml` y `.env.example` utilizan `PortfolioBootstrapReact`; si se omite la variable, el backend conserva el valor histórico `portfolio`. Cambiar el nombre en la configuración no traslada archivos entre buckets.
 
 El modo del servidor se separa del de Vite: guardar `NODE_ENV=development` en el `.env` compartido haría que una compilación incluyera código de desarrollo de React. En producción, suministra al proceso de la API únicamente los secretos que necesita; las credenciales de preparación de BD y la contraseña inicial del administrador no tienen que permanecer en su entorno habitual.
 
@@ -85,6 +95,9 @@ El modo del servidor se separa del de Vite: guardar `NODE_ENV=development` en el
 | Método y ruta | Acceso y resultado |
 | --- | --- |
 | `GET /api/salud` | Comprueba la conexión de BD. |
+| `GET /api/sobre-mi` | Perfil público, con la URL del retrato vacía cuando se oculta. |
+| `GET /api/admin/sobre-mi` | Perfil completo con su revisión. Exige administrador. |
+| `PUT /api/admin/sobre-mi` | Guarda el documento completo con sesión, CSRF y revisión vigente. Devuelve 409 si hay una edición más reciente. |
 | `GET /api/ilustraciones` | Listado público de ilustraciones publicadas. |
 | `GET /api/fotografias` | Listado público de fotografías publicadas. |
 | `GET /api/imagenes/ilustraciones/:nombre` | Imagen de ilustración publicada; un borrador requiere administrador activo. |
@@ -142,7 +155,9 @@ Las copias deben incluir **BD y los tres directorios de imágenes del mismo esta
 
 Para recuperar, mantén detenidas las escrituras, restaura el volcado de BD y su directorio de imágenes correspondiente, configura la conexión y comprueba permisos. Si la versión de código necesita nuevas migraciones, aplícalas antes de reabrir el panel. Verifica después una imagen publicada, la privacidad de un borrador y el acceso administrativo. Practicar esta restauración es parte de preparar el despliegue.
 
-Las pruebas de integración usan la base separada `DB_TEST_NAME` y archivos temporales; solo eliminan sus registros. Debe ejecutarse antes `npm run db:pruebas`, también después de añadir migraciones. `test:api` incluye la integración de proyectos y sus pruebas unitarias de validación. Los comprobadores de navegador requieren API y Vite activos y un Chrome/Chromium instalado; la integración de API inicia su propio servidor temporal. Los recorridos del panel leen el acceso desde `.env` sin mostrarlo y generan sus propios datos de prueba. Los scripts admiten `PORTFOLIO_URL`, `CHROME_PATH` y la opción `--capturas`.
+Las pruebas de integración usan la base separada `DB_TEST_NAME` y archivos temporales; solo eliminan sus registros. Requieren configuración completa del backend y ejecutar antes `npm run db:pruebas`, también después de añadir migraciones. `test:api` incluye la integración de proyectos y sus pruebas unitarias de validación e inicia su propio servidor temporal. `test:compartido` usa servicios simulados y no necesita esas credenciales ni una BD.
+
+Los comprobadores de navegador requieren la web activa y Chrome/Chromium instalado. Para los recorridos del panel, usa API y Vite locales con `API_PROXY_TARGET` vacío: leen el acceso desde `.env` sin mostrarlo y crean, publican y borran sus propios datos de prueba. Con API compartida, `/admin` redirige a otro origen; estos recorridos no forman parte de la comprobación del `.env` mínimo. Los scripts admiten `PORTFOLIO_URL`, `CHROME_PATH` y la opción `--capturas`.
 
 ## Producción y crecimiento
 

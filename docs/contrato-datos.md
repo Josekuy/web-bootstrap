@@ -1,6 +1,6 @@
 # Contrato de datos del portfolio
 
-Los proyectos, las ilustraciones y las fotografías utilizan una API con MySQL y validación de servidor. Los textos siguen en `src/data/contenido.js`. JSDoc documenta los tipos para el editor; por sí solo no valida datos en ejecución.
+Los proyectos, el perfil, las ilustraciones y las fotografías utilizan una API con MySQL y validación de servidor. JSDoc documenta los tipos para el editor.
 
 ## Fuentes locales
 
@@ -100,11 +100,26 @@ Las URL externas solo se validan: el backend no las descarga ni las utiliza para
 
 Ilustración conserva Swiper y recibe opcionalmente la propiedad `ilustraciones`. Fotografía presenta las imágenes completas en un grid irregular y recibe opcionalmente `fotografias`; su visor modal permite navegar con flechas y cerrar con Escape, devolviendo el foco a la obra seleccionada. Ambas utilizan `ancho` y `alto` para reservar proporciones y muestran carga, vacío, error, reintento y más resultados. Las propiedades explícitas desactivan sus consultas y solo afectan a la presentación. La composición del book se calcula a partir del orden y las dimensiones; no requiere campos adicionales en MySQL.
 
+## Sobre mí
+
+`GET /api/sobre-mi` devuelve `{ datos }`. `GET /api/admin/sobre-mi` conserva la URL del retrato aunque esté oculto. `PUT /api/admin/sobre-mi` recibe el documento completo con sesión, CSRF y la revisión leída. La respuesta incluye la nueva revisión. Un conflicto devuelve `409 PERFIL_CONFLICTO`. El perfil admite hasta 64 KiB y 40 elementos por lista en el orden de guardado.
+
+| Campo | Formato |
+| --- | --- |
+| `revision` | Entero. Cero representa un perfil que aún no se ha guardado. |
+| `descripcion` | Hasta 3000 caracteres de texto plano, admite saltos de línea. |
+| `mostrarRetrato`, `retrato` | Booleano y URL HTTPS opcional. Con la imagen activada y la URL vacía se usa la ilustración local. Al ocultarla la respuesta pública vacía la URL. |
+| `trayectoria` | Lista de `{ puesto, empresa, inicio, fin }`. Fechas `YYYY-MM`. El fin vacío indica «Actualidad». |
+| `habilidades` | Lista de `{ nombre, tipo, porcentaje }`. Tipo `profesional` o `personal` y porcentaje entero de 0 a 100. |
+| `herramientas` | Lista de `{ nombre, icono }`. El icono admite un identificador de `src/data/herramientas.js` o una URL HTTPS. |
+
+Los nombres, puestos y empresas admiten hasta 100 caracteres. Las URL admiten hasta 1000 caracteres sin credenciales.
+
 ## Presentación, navegación y contacto
 
 - `navegacion`: lista de `{ etiqueta, href }`; cada `href` es el ancla de una sección existente.
 - `presentacion`: `{ especialidad, titulo, descripcion, accion }`. `titulo` contiene dos textos y `accion` contiene `{ etiqueta, href }`. Conserva la presentación del Hero y traduce al español su especialidad.
-- `sobreMi`: `{ etiqueta, titulo, descripcion }`. Su descripción utiliza Lorem ipsum hasta disponer de una biografía confirmada.
+- `sobreMi` aporta `{ etiqueta, titulo, descripcion }`. Tras el primer guardado se utiliza la descripción de la API, incluso si se deja vacía.
 - `contacto`: `{ etiqueta, titulo, descripcion, correo, enlaces }`. La descripción es Lorem ipsum, el correo comienza en `null` y los enlaces en `[]`.
 - Cada enlace de contacto tiene `{ id, etiqueta, url }`; `id` es estable y `url` es absoluta HTTP(S), sin usuario ni contraseña incorporados.
 
@@ -118,6 +133,6 @@ Los errores siguen `{ "error": { "codigo": "...", "mensaje": "...", "detalles": 
 
 ## Alcance pendiente
 
-El panel administra ilustración, fotografía y proyectos, incluidos tecnologías y enlaces de proyecto. No existe todavía `/api/contenido`: presentación, biografía, navegación y contacto siguen en el archivo local. La copia de importación está en el servidor y no se utiliza como fuente del frontend.
+La presentación de portada, la navegación y el contacto siguen en el archivo local. La copia de importación de proyectos está en el servidor y solo se usa durante la importación.
 
 El arranque, las rutas de acceso y los límites operativos se describen en [Backend de proyectos y fotografía](backend-fotografia.md).

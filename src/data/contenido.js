@@ -44,12 +44,12 @@ export const presentacion = {
   accion: { etiqueta: "Ver proyectos", href: "#proyectos" },
 };
 
-// Texto provisional solicitado hasta disponer de una biografía confirmada.
+// Presentación inicial hasta que se guarde el perfil desde el panel.
 /** @type {TextoSeccion} */
 export const sobreMi = {
   etiqueta: "Perfil",
   titulo: "Sobre mí",
-  descripcion: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+  descripcion: "Trabajo entre el diseño gráfico y el desarrollo web, desde los primeros bocetos hasta la interfaz que llega al navegador.",
 };
 
 // No se inventan correos ni perfiles: añadir únicamente datos públicos confirmados.

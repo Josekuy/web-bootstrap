@@ -9,6 +9,18 @@ const nombre = '6d8061ba-0b4d-4d87-a4c0-c2ab2ad63510.webp'
 const contenido = Buffer.from('imagen de prueba sin datos privados')
 const fecha = '2026-11-23 10:20:30'
 const vacias = () => Object.fromEntries(Object.keys(TABLAS_TRANSFERIBLES).map((tabla) => [tabla, []]))
+const perfilOrigen = {
+  id: 1,
+  revision: 4,
+  contenido: JSON.stringify({
+    descripcion: 'Diseño y desarrollo web.\n\nUna biografía de prueba con párrafos.',
+    retrato: 'https://example.test/retrato.webp',
+    mostrarRetrato: false,
+    trayectoria: [{ puesto: 'Diseñador', empresa: 'Estudio de prueba', inicio: '2021-03', fin: '' }],
+    habilidades: [{ nombre: 'Diseño gráfico', tipo: 'profesional', porcentaje: 85 }],
+    herramientas: [{ nombre: 'React', icono: 'react' }],
+  }),
+}
 const configuracionRemota = {
   almacenamientoImagenes: { proveedor: 'supabase', clave: 'NO_EXPORTAR_CLAVE' },
   baseDatos: { host: 'base.example', ssl: { rejectUnauthorized: true, verifyIdentity: true }, password: 'NO_EXPORTAR_PASSWORD' },
@@ -35,6 +47,7 @@ function datosOrigen() {
     fecha_creacion: fecha, fecha_actualizacion: fecha,
   })
   datos.importaciones_datos.push({ nombre: 'proyectos_iniciales_v1', aplicada_en: fecha })
+  datos.perfil.push({ ...perfilOrigen })
   return datos
 }
 
@@ -104,7 +117,7 @@ function crearAlmacenesFalsos() {
   return { almacenes, objetos, llamadas }
 }
 
-async function crearEscenario(contexto) {
+async function crearEscenario(contexto, datos = datosOrigen()) {
   const temporal = await mkdtemp(path.join(os.tmpdir(), 'portfolio-transferencia-'))
   contexto.after(async () => {
     const raiz = path.resolve(temporal)
@@ -121,7 +134,7 @@ async function crearEscenario(contexto) {
     await writeFile(path.join(directorio, 'archivo-ajeno.txt'), 'NO_EXPORTAR_ARCHIVO')
     configuracion['directorioImagenes' + recurso[0].toUpperCase() + recurso.slice(1)] = directorio
   }
-  const poolOrigen = crearPoolFalso(datosOrigen())
+  const poolOrigen = crearPoolFalso(datos)
   const directorio = path.join(temporal, 'exportacion')
   const resultado = await exportarDatos({ pool: poolOrigen, configuracion, directorio })
   return { temporal, directorio, configuracion, poolOrigen, resultado }
@@ -130,8 +143,9 @@ async function crearEscenario(contexto) {
 test('exporta una instantánea de contenido y solo imágenes referenciadas, sin cuentas ni secretos', async (contexto) => {
   const escenario = await crearEscenario(contexto)
   const { manifiesto } = await validarPaquete(escenario.directorio)
+  assert.equal(manifiesto.version, 2)
   assert.deepEqual(manifiesto.datos, datosOrigen())
-  assert.equal(escenario.resultado.registros, 7)
+  assert.equal(escenario.resultado.registros, 8)
   assert.equal(manifiesto.imagenes.length, 3)
   assert.deepEqual(escenario.poolOrigen.estado.consultas.slice(0, 2), [
     'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', 'START TRANSACTION WITH CONSISTENT SNAPSHOT',
@@ -146,6 +160,80 @@ test('exporta una instantánea de contenido y solo imágenes referenciadas, sin 
   }
   await assert.rejects(exportarDatos({ pool: escenario.poolOrigen, configuracion: escenario.configuracion,
     directorio: escenario.directorio }), { code: 'EEXIST' })
+})
+
+test('la versión 2 conserva un perfil todavía sin guardar como una tabla vacía', async (contexto) => {
+  const datos = datosOrigen()
+  datos.perfil = []
+  const { directorio } = await crearEscenario(contexto, datos)
+  const { manifiesto } = await validarPaquete(directorio)
+  assert.equal(manifiesto.version, 2)
+  assert.deepEqual(manifiesto.datos.perfil, [])
+  const pool = crearPoolFalso()
+  const remoto = crearAlmacenesFalsos()
+  const resultado = await importarDatos({ pool, configuracion: configuracionRemota, directorio, almacenes: remoto.almacenes })
+  assert.deepEqual(pool.estado.datos, datos)
+  assert.deepEqual(resultado, { registros: 7, imagenes: 3 })
+})
+
+test('importa paquetes de versión 1 sin consultar ni modificar el perfil existente', async (contexto) => {
+  const { directorio } = await crearEscenario(contexto)
+  const manifiesto = JSON.parse(await readFile(path.join(directorio, 'manifest.json'), 'utf8'))
+  manifiesto.version = 1
+  delete manifiesto.datos.perfil
+  await writeFile(path.join(directorio, 'manifest.json'), JSON.stringify(manifiesto))
+  const datos = vacias()
+  datos.perfil.push({ ...perfilOrigen, revision: 12 })
+  const pool = crearPoolFalso(datos)
+  const remoto = crearAlmacenesFalsos()
+  const resultado = await importarDatos({ pool, configuracion: configuracionRemota, directorio, almacenes: remoto.almacenes })
+  assert.deepEqual(resultado, { registros: 7, imagenes: 3 })
+  assert.deepEqual(pool.estado.datos, { ...datosOrigen(), perfil: datos.perfil })
+  assert.ok(pool.estado.consultas.every((consulta) => !/\bperfil\b/u.test(consulta)))
+  assert.equal(remoto.llamadas.eliminar, 0)
+})
+
+test('rechaza versiones, perfiles múltiples y documentos inválidos antes de acceder al destino', async (contexto) => {
+  const { directorio } = await crearEscenario(contexto)
+  const archivo = path.join(directorio, 'manifest.json')
+  const manifiesto = JSON.parse(await readFile(archivo, 'utf8'))
+  function cambiarDocumento(copia, modificar) {
+    const documento = JSON.parse(copia.datos.perfil[0].contenido)
+    modificar(documento)
+    copia.datos.perfil[0].contenido = JSON.stringify(documento)
+  }
+  for (const modificar of [
+    (copia) => { copia.version = 3 },
+    (copia) => { copia.version = 1 }, // v1 no admite la tabla adicional.
+    (copia) => { delete copia.datos.perfil }, // v2 exige declararla aunque esté vacía.
+    (copia) => { copia.datos.perfil.push({ ...perfilOrigen }) },
+    (copia) => { copia.datos.perfil[0].id = 2 },
+    (copia) => { copia.datos.perfil[0].revision = 0 },
+    (copia) => { copia.datos.perfil[0].revision = 1.5 },
+    (copia) => { copia.datos.perfil[0].revision = 4294967296 },
+    (copia) => { copia.datos.perfil[0].contenido = {} },
+    (copia) => { copia.datos.perfil[0].contenido = '{' },
+    (copia) => { copia.datos.perfil[0].contenido = 'null' },
+    (copia) => { copia.datos.perfil[0].contenido = '[]' },
+    (copia) => { copia.datos.perfil[0].contenido += ' '.repeat(64 * 1024) },
+    (copia) => { copia.datos.perfil[0].password = 'campo ajeno' },
+    (copia) => cambiarDocumento(copia, (documento) => { documento.revision = 8 }),
+    (copia) => cambiarDocumento(copia, (documento) => { delete documento.descripcion }),
+    (copia) => cambiarDocumento(copia, (documento) => { documento.campoAjeno = 'valor' }),
+    (copia) => cambiarDocumento(copia, (documento) => { documento.habilidades[0].porcentaje = 101 }),
+    (copia) => cambiarDocumento(copia, (documento) => { documento.retrato = 'javascript:alert(1)' }),
+    (copia) => cambiarDocumento(copia, (documento) => { documento.descripcion = '<script>alert(1)</script>' }),
+  ]) {
+    const copia = structuredClone(manifiesto)
+    modificar(copia)
+    assert.throws(() => validarManifiesto(copia))
+    await writeFile(archivo, JSON.stringify(copia))
+    const pool = crearPoolFalso()
+    const remoto = crearAlmacenesFalsos()
+    await assert.rejects(importarDatos({ pool, configuracion: configuracionRemota, directorio, almacenes: remoto.almacenes }))
+    assert.equal(pool.estado.conexiones, 0)
+    assert.deepEqual(remoto.llamadas, { leer: 0, guardar: 0, eliminar: 0 })
+  }
 })
 
 test('rechaza traversal, datos ajenos, referencias incompletas y bytes alterados antes de tocar el destino', async (contexto) => {
@@ -173,7 +261,7 @@ test('rechaza traversal, datos ajenos, referencias incompletas y bytes alterados
   assert.deepEqual(remoto.llamadas, { leer: 0, guardar: 0, eliminar: 0 })
 })
 
-test('exige base remota con TLS, almacén Supabase y siete tablas vacías', async (contexto) => {
+test('exige base remota con TLS, almacén Supabase y las ocho tablas de la versión 2 vacías', async (contexto) => {
   const { directorio } = await crearEscenario(contexto)
   for (const configuracion of [
     { ...configuracionRemota, almacenamientoImagenes: { proveedor: 'local' } },
@@ -204,7 +292,7 @@ test('reutiliza imágenes idénticas de un intento anterior y conserva IDs, rela
   remoto.objetos.set('proyectos/' + nombre, Buffer.from(contenido))
   const resultado = await importarDatos({ pool, configuracion: configuracionRemota, directorio, almacenes: remoto.almacenes })
   assert.deepEqual(pool.estado.datos, datosOrigen())
-  assert.deepEqual(resultado, { registros: 7, imagenes: 3 })
+  assert.deepEqual(resultado, { registros: 8, imagenes: 3 })
   assert.equal(remoto.llamadas.guardar, 2)
   assert.equal(remoto.llamadas.eliminar, 0)
   assert.equal(pool.estado.commits, 1)
@@ -225,10 +313,10 @@ test('una imagen remota distinta detiene la importación sin sobrescribirla', as
   assert.equal(remoto.llamadas.eliminar, 0)
 })
 
-test('un fallo SQL revierte registros y conserva imágenes para reintentar sin duplicarlas', async (contexto) => {
+for (const tabla of ['proyecto_tecnologia', 'perfil']) test(`un fallo SQL en ${tabla} revierte registros y conserva imágenes para reintentar`, async (contexto) => {
   const { directorio } = await crearEscenario(contexto)
   const pool = crearPoolFalso()
-  pool.estado.fallarTabla = 'proyecto_tecnologia'
+  pool.estado.fallarTabla = tabla
   const remoto = crearAlmacenesFalsos()
   await assert.rejects(importarDatos({ pool, configuracion: configuracionRemota, directorio, almacenes: remoto.almacenes }), /fallo simulado/u)
   assert.deepEqual(pool.estado.datos, vacias())

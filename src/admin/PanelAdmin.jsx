@@ -5,10 +5,12 @@ import AccesoAdmin from "./AccesoAdmin";
 import GestionGaleria from "./GestionGaleria";
 import { galerias } from "./galerias";
 import GestionProyectos from "./GestionProyectos";
+import GestionPerfil from "./GestionPerfil";
 import "../styles/admin.css";
 
 const secciones = [
   { recurso: "proyectos", titulo: "Proyectos" },
+  { recurso: "sobre-mi", titulo: "Sobre mí" },
   galerias.ilustraciones,
   galerias.fotografias,
 ];
@@ -24,7 +26,10 @@ async function consultarSesion(senal) {
 }
 
 function PanelAdmin() {
-  const [seccion, establecerSeccion] = useState("ilustraciones");
+  const [seccion, establecerSeccion] = useState(() => {
+    const destino = window.location.hash.slice(1);
+    return secciones.some(({ recurso }) => recurso === destino) ? destino : "ilustraciones";
+  });
   const [ocupadoGestion, establecerOcupadoGestion] = useState(false);
   const [estadoSesion, establecerEstadoSesion] = useState({ cargando: true, datos: null, error: "" });
   const [revisionSesion, establecerRevisionSesion] = useState(0);
@@ -172,6 +177,7 @@ function PanelAdmin() {
   function cambiarSeccion(nuevaSeccion) {
     if (ocupado || nuevaSeccion === seccion) return;
     establecerErrorOperacion("");
+    window.history.replaceState(window.history.state, "", "#" + nuevaSeccion);
     establecerSeccion(nuevaSeccion);
   }
 
@@ -218,6 +224,11 @@ function PanelAdmin() {
             {errorOperacion && <p ref={referenciaError} className="alert alert-danger" role="alert" tabIndex={-1}>{errorOperacion}</p>}
             <div id="gestion-proyectos" hidden={seccion !== "proyectos"}>
               <GestionProyectos activo={seccion === "proyectos"} bloqueado={Boolean(operacion)}
+                csrfToken={estadoSesion.datos.csrfToken}
+                alRecuperarAcceso={recuperarAcceso} alCambiarOcupado={cambiarOcupadoGestion} />
+            </div>
+            <div id="gestion-sobre-mi" hidden={seccion !== "sobre-mi"}>
+              <GestionPerfil activo={seccion === "sobre-mi"} bloqueado={Boolean(operacion)}
                 csrfToken={estadoSesion.datos.csrfToken}
                 alRecuperarAcceso={recuperarAcceso} alCambiarOcupado={cambiarOcupadoGestion} />
             </div>
