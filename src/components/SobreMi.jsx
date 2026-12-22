@@ -5,7 +5,7 @@ import { useMovimientoReducido } from "../hooks/useMovimientoReducido";
 import { usePerfil } from "../hooks/usePerfil";
 import { obtenerEnlaceWeb } from "../utils/enlaces";
 import retratoProvisional from "../assets/perfil.webp";
-import IconoHerramienta from "./IconoHerramienta";
+import NivelHerramienta from "./NivelHerramienta";
 import "../styles/perfil.css";
 
 const formatoFecha = new Intl.DateTimeFormat("es-ES", { month: "short", year: "numeric", timeZone: "UTC" });
@@ -32,7 +32,9 @@ function useEntradaPerfil() {
       for (const { target, isIntersecting } of entradas) {
         if (!isIntersecting) continue;
         observador.unobserve(target);
-        const efecto = animaciones[target.dataset.entrada];
+        const efecto = target.dataset.entrada === "anillo"
+          ? { strokeDashoffset: [100, Number(target.getAttribute("stroke-dashoffset"))] }
+          : animaciones[target.dataset.entrada];
         efectos.push(animate(target, { ...efecto, duration: 720, delay: demora, ease: "out(3)" }));
         demora = Math.min(demora + 65, 320);
       }
@@ -90,7 +92,7 @@ function Habilidades({ habilidades }) {
   const [tipo, elegirTipo] = useState(habilidades[0].tipo);
   const presentes = Object.keys(tipos).filter((clave) => habilidades.some((item) => item.tipo === clave));
   return (
-    <section className="perfil__habilidades" aria-labelledby="perfil-habilidades">
+    <section className="perfil__habilidades" data-tipo={tipo} aria-labelledby="perfil-habilidades">
       <h3 className="perfil__subtitulo" id="perfil-habilidades">Habilidades</h3>
       {presentes.length > 1 ? (
         <div className="perfil__tipos" role="group" aria-label="Tipo de habilidad">
@@ -111,9 +113,9 @@ function Herramientas({ herramientas }) {
     <section className="perfil__herramientas" aria-labelledby="perfil-herramientas">
       <h3 className="perfil__subtitulo" id="perfil-herramientas">Herramientas</h3>
       <ul className="perfil__programas" ref={lista}>
-        {herramientas.map(({ nombre, icono }, indice) => (
+        {herramientas.map(({ nombre, icono, porcentaje }, indice) => (
           <li key={indice} data-entrada="icono">
-            <span className="perfil__icono"><IconoHerramienta icono={icono} nombre={nombre} /></span>
+            <NivelHerramienta icono={icono} nombre={nombre} porcentaje={porcentaje} />
             <span>{nombre}</span>
           </li>
         ))}

@@ -18,9 +18,10 @@ function rechazar(campo, mensaje) {
   throw new ErrorAplicacion(400, "DATOS_NO_VALIDOS", "Revisa los datos de Sobre mí.", { [campo]: mensaje });
 }
 
-function comprobarCampos(objeto, nombres, ruta) {
+function comprobarCampos(objeto, nombres, ruta, opcionales = []) {
   if (!objeto || typeof objeto !== "object" || Array.isArray(objeto)
-    || Object.keys(objeto).length !== nombres.length || nombres.some((nombre) => !Object.hasOwn(objeto, nombre))) {
+    || nombres.some((nombre) => !Object.hasOwn(objeto, nombre))
+    || Object.keys(objeto).some((nombre) => !nombres.includes(nombre) && !opcionales.includes(nombre))) {
     rechazar(ruta, "Incluye todos los campos indicados, sin añadir otros.");
   }
 }
@@ -58,13 +59,16 @@ function mes(valor, ruta) {
   return valor;
 }
 
-function lista(valor, nombre, campos, normalizar) {
+function nivel(valor, ruta) {
+  if (!Number.isInteger(valor) || valor < 0 || valor > 100) {
+    rechazar(ruta + ".porcentaje", "El nivel debe ser un entero entre 0 y 100.");
+  }
+  return valor;
+}
+
+function lista(valor, nombre, normalizar) {
   if (!Array.isArray(valor) || valor.length > 40) rechazar(nombre, "Envía una lista de hasta 40 elementos.");
-  return valor.map((fila, indice) => {
-    const ruta = nombre + "." + indice;
-    comprobarCampos(fila, campos, ruta);
-    return normalizar(fila, ruta);
-  });
+  return valor.map((fila, indice) => normalizar(fila, nombre + "." + indice));
 }
 
 // El perfil se edita completo. El orden de cada lista es el elegido en el panel.
@@ -80,26 +84,29 @@ export function validarPerfil(cuerpo) {
     descripcion: texto(cuerpo.descripcion, "descripcion", 3000, true),
     retrato: retrato ? urlHttps(retrato, "retrato") : "",
     mostrarRetrato: cuerpo.mostrarRetrato,
-    trayectoria: lista(cuerpo.trayectoria, "trayectoria", ["puesto", "empresa", "inicio", "fin"], (fila, ruta) => {
+    trayectoria: lista(cuerpo.trayectoria, "trayectoria", (fila, ruta) => {
+      comprobarCampos(fila, ["puesto", "empresa", "inicio", "fin"], ruta);
       const inicio = mes(fila.inicio, ruta + ".inicio");
       const fin = fila.fin === "" ? "" : mes(fila.fin, ruta + ".fin");
       if (fin && fin < inicio) rechazar(ruta + ".fin", "El final no puede ser anterior al inicio.");
       return { puesto: texto(fila.puesto, ruta + ".puesto"), empresa: texto(fila.empresa, ruta + ".empresa"), inicio, fin };
     }),
-    habilidades: lista(cuerpo.habilidades, "habilidades", ["nombre", "tipo", "porcentaje"], (fila, ruta) => {
+    habilidades: lista(cuerpo.habilidades, "habilidades", (fila, ruta) => {
+      comprobarCampos(fila, ["nombre", "tipo", "porcentaje"], ruta);
       const { tipo, porcentaje } = fila;
       if (!["profesional", "personal"].includes(tipo)) rechazar(ruta + ".tipo", "Selecciona profesional o personal.");
-      if (!Number.isInteger(porcentaje) || porcentaje < 0 || porcentaje > 100) {
-        rechazar(ruta + ".porcentaje", "El nivel debe ser un entero entre 0 y 100.");
-      }
-      return { nombre: texto(fila.nombre, ruta + ".nombre"), tipo, porcentaje };
+      return { nombre: texto(fila.nombre, ruta + ".nombre"), tipo, porcentaje: nivel(porcentaje, ruta) };
     }),
-    herramientas: lista(cuerpo.herramientas, "herramientas", ["nombre", "icono"], (fila, ruta) => {
+    herramientas: lista(cuerpo.herramientas, "herramientas", (fila, ruta) => {
+      comprobarCampos(fila, ["nombre", "icono"], ruta, ["porcentaje"]);
       const icono = texto(fila.icono, ruta + ".icono", 1000);
-      return {
+      const herramienta = {
         nombre: texto(fila.nombre, ruta + ".nombre"),
         icono: /^[a-z0-9-]{1,60}$/u.test(icono) ? icono : urlHttps(icono, ruta + ".icono"),
       };
+      // Un perfil anterior sin nivel debe seguir distinguiéndose de un 0 % explícito.
+      if (Object.hasOwn(fila, "porcentaje")) herramienta.porcentaje = nivel(fila.porcentaje, ruta);
+      return herramienta;
     }),
   };
   if (Buffer.byteLength(JSON.stringify(datos), "utf8") > 64 * 1024) {

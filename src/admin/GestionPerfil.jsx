@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import IconoHerramienta from "../components/IconoHerramienta";
+import NivelHerramienta from "../components/NivelHerramienta";
 import { sobreMi } from "../data/contenido";
 import { herramientasDisponibles } from "../data/herramientas";
 import retratoProvisional from "../assets/perfil.webp";
@@ -22,7 +22,7 @@ const colecciones = [
   },
   {
     clave: "herramientas", titulo: "Herramientas", singular: "herramienta",
-    ayuda: "Elige un icono del catálogo o utiliza la URL HTTPS de una imagen propia.",
+    ayuda: "Elige un icono o una imagen por URL HTTPS. Indica un nivel de 0 a 100 o deja el campo vacío para mostrar solo el icono.",
     inicial: { nombre: "", icono: herramientasDisponibles[0].id },
   },
 ];
@@ -30,6 +30,11 @@ const colecciones = [
 function urlDeImagen(valor) {
   const enlace = obtenerEnlaceWeb(valor);
   return enlace?.startsWith("https://") && enlace.length <= 1000 ? enlace : null;
+}
+
+// Un campo vacío oculta el medidor. El valor cero sí representa un nivel.
+function nivelOpcional(valor) {
+  return valor == null || valor === "" ? undefined : Number(valor);
 }
 
 // La clave de React sigue a la fila cuando cambia de posición. Solo se usa en el editor.
@@ -50,9 +55,13 @@ function prepararPerfil(datos) {
 function datosParaGuardar(perfil) {
   const datos = { ...perfil };
   for (const { clave, inicial } of colecciones) {
-    datos[clave] = perfil[clave].map((fila) => Object.fromEntries(
-      Object.keys(inicial).map((campo) => [campo, campo === "porcentaje" ? Number(fila[campo]) : fila[campo].trim()])
-    ));
+    datos[clave] = perfil[clave].map((fila) => {
+      const entrada = Object.fromEntries(
+        Object.keys(inicial).map((campo) => [campo, campo === "porcentaje" ? Number(fila[campo]) : fila[campo].trim()])
+      );
+      if (clave === "herramientas") entrada.porcentaje = nivelOpcional(fila.porcentaje);
+      return entrada;
+    });
   }
   return datos;
 }
@@ -97,7 +106,7 @@ function Presentacion({ perfil, cambiar }) {
 function CamposFila({ coleccion, fila, actualizar }) {
   const id = (campo) => `perfil-${coleccion}-${campo}-${fila.idLocal}`;
   const campo = (nombre) => ({
-    id: id(nombre), name: nombre, value: fila[nombre],
+    id: id(nombre), name: nombre, value: fila[nombre] ?? "",
     onChange: (evento) => actualizar(nombre, evento.target.value),
   });
   const nombre = (clave, titulo) => (
@@ -139,7 +148,7 @@ function CamposFila({ coleccion, fila, actualizar }) {
           <input {...campo("porcentaje")} type="number" className="form-control" min={0} max={100} step={1} required
             aria-describedby={id("unidad")} />
           <span id={id("unidad")}>%</span>
-          <progress max={100} value={Math.min(100, Math.max(0, Number(fila.porcentaje) || 0))}
+          <progress data-tipo={fila.tipo} max={100} value={Math.min(100, Math.max(0, Number(fila.porcentaje) || 0))}
             aria-label={`Nivel de ${fila.nombre || "la habilidad"}`} />
         </div>
       </div>
@@ -160,10 +169,18 @@ function CamposFila({ coleccion, fila, actualizar }) {
       <input id={id("url")} name="iconoUrl" type="url" className="form-control" required maxLength={1000}
         value={fila.icono} onChange={(evento) => actualizar("icono", evento.target.value)} />
     </div>}
-    {(catalogo || urlDeImagen(fila.icono)) && <div className="admin-perfil__vista-icono admin-perfil__ancho">
-      <IconoHerramienta icono={fila.icono} nombre={fila.nombre || "Icono de herramienta"} />
-      <span>Vista previa del icono</span>
-    </div>}
+    <div className="admin-perfil__nivel-herramienta admin-perfil__ancho">
+      <div>
+        <label className="form-label" htmlFor={id("porcentaje")}>Nivel (opcional)</label>
+        <div className="admin-perfil__porcentaje">
+          <input {...campo("porcentaje")} type="number" className="form-control" min={0} max={100} step={1}
+            placeholder="0–100" aria-describedby={id("unidad")} />
+          <span id={id("unidad")}>%</span>
+        </div>
+      </div>
+      <NivelHerramienta icono={catalogo || urlDeImagen(fila.icono) ? fila.icono : ""}
+        nombre={fila.nombre || "Herramienta"} porcentaje={nivelOpcional(fila.porcentaje)} />
+    </div>
   </>;
 }
 

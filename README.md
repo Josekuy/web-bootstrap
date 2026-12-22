@@ -50,7 +50,9 @@ El panel que se abre en Render utiliza el código desplegado. Para probar cambio
 
 El panel compartido solo muestra la pestaña **Sobre mí** cuando Render sirve el código actualizado. El acceso desde Vite con `API_PROXY_TARGET` abre ese mismo panel. Para activar la pestaña en una instalación existente, aplica primero la migración `006_perfil.sql` y despliega la nueva versión. Consulta la [actualización de TiDB y Render](docs/datos-compartidos.md#usar-el-despliegue-existente). En una instalación de desarrollo con MySQL local basta con aplicar las migraciones mediante `npm run db:preparar` y arrancar `npm run dev`.
 
-En `/admin#sobre-mi` puedes editar la biografía y ocultar o cambiar el retrato. Deja su URL vacía para usar la ilustración incluida. Añade y ordena experiencias con puesto, empresa y meses de inicio y fin. Un fin vacío indica «Actualidad». Cada habilidad tiene nombre, categoría profesional o personal y porcentaje de 0 a 100. Las herramientas admiten nombre e icono del catálogo o una URL HTTPS. El retrato personalizado y los iconos externos se cargan desde sus URL.
+En `/admin#sobre-mi` puedes editar la biografía y ocultar o cambiar el retrato. Deja su URL vacía para usar la ilustración incluida. Añade y ordena experiencias con puesto, empresa y meses de inicio y fin. Un fin vacío indica «Actualidad». Cada habilidad tiene nombre, categoría profesional o personal y porcentaje de 0 a 100. Las habilidades personales se distinguen en azul.
+
+En **Herramientas** puedes elegir un icono del catálogo o usar una URL HTTPS. El campo **Nivel** admite un porcentaje entero entre 0 y 100 y muestra una vista previa del círculo. Si lo dejas vacío, solo se muestran el icono y el nombre. Las herramientas guardadas antes de añadir este campo conservan su contenido. Si ya aplicaste la migración `006`, no necesitas otra para los porcentajes.
 
 **Guardar Sobre mí** publica los cambios juntos. Recarga `/#sobre-mi` para verlos. Los apartados vacíos se ocultan. Si otro equipo ha guardado una versión más reciente, el editor conserva tus cambios en pantalla y avisa del conflicto.
 

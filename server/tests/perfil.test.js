@@ -28,6 +28,15 @@ test("el perfil conserva el orden y admite las colecciones vacías, Unicode y am
   assert.deepEqual(validarPerfil({ ...datos, habilidades: lista }).habilidades, lista);
 });
 
+test("las herramientas sin nivel siguen siendo válidas y se distinguen de los niveles 0 y 100", async () => {
+  const { revision, ...anterior } = datos;
+  const pool = { execute: async () => [[{ revision: revision + 1, contenido: JSON.stringify(anterior) }]] };
+  const perfil = await leerPerfil(pool);
+  assert.deepEqual(perfil.herramientas, datos.herramientas);
+  const herramientas = [programa, ...[0, 67, 100].map((porcentaje) => ({ ...programa, porcentaje }))];
+  assert.deepEqual(validarPerfil({ ...perfil, herramientas }).herramientas, herramientas);
+});
+
 test("el perfil rechaza datos parciales, fechas incoherentes, porcentajes inválidos, HTML y URLs no seguras", () => {
   for (const cambios of [
     { revision: -1 }, { revision: "0" }, { extra: null }, { mostrarRetrato: 1 },
@@ -36,8 +45,11 @@ test("el perfil rechaza datos parciales, fechas incoherentes, porcentajes invál
     { trayectoria: null }, { trayectoria: [null] }, { trayectoria: [{ ...puesto, fin: "2021-07" }] },
     { trayectoria: [{ ...puesto, inicio: "2022-13" }] }, { trayectoria: [{ ...puesto, empresa: "" }] },
     { habilidades: [{ ...habilidad, tipo: "otra" }] }, { habilidades: Array(41).fill(habilidad) },
+    { habilidades: [{ nombre: "Diseño", tipo: "profesional" }] },
     ...[-1, 101, 0.1, "75", null].map((porcentaje) => ({ habilidades: [{ ...habilidad, porcentaje }] })),
     { herramientas: [{ ...programa, icono: "javascript:alert(1)" }] }, { herramientas: [{ nombre: "Sin icono" }] },
+    { herramientas: [{ ...programa, nivel: 80 }] }, { herramientas: [{ ...programa, porcentaje: 0, extra: true }] },
+    ...[-1, 101, 0.1, "75", null, undefined, false].map((porcentaje) => ({ herramientas: [{ ...programa, porcentaje }] })),
     { herramientas: [{ ...programa, icono: "https://example.org/" + "a".repeat(1000) }] },
   ]) {
     assert.throws(() => validarPerfil({ ...datos, ...cambios }), { estado: 400, codigo: "DATOS_NO_VALIDOS" });
@@ -135,9 +147,15 @@ test("Sobre mí exige sesión y CSRF, oculta la URL privada y conserva la versi�
   assert.deepEqual(primero, { ...datos, revision: 1 });
   assert.deepEqual(await solicitar(publico, 200), primero);
   assert.equal((await solicitar(publicar, 409, datos)).codigo, "PERFIL_CONFLICTO");
-  const segundo = await solicitar(publicar, 200, { ...primero, mostrarRetrato: false, habilidades: [] });
+  const invalido = await solicitar(publicar, 400, { ...primero, herramientas: [{ ...programa, porcentaje: 101 }] });
+  assert.ok(invalido.detalles["herramientas.0.porcentaje"]);
+  const herramientas = [{ ...programa, porcentaje: 0 }, { ...primero.herramientas[1], porcentaje: 100 }];
+  const segundo = await solicitar(publicar, 200, { ...primero, mostrarRetrato: false, habilidades: [], herramientas });
   assert.equal(segundo.revision, 2);
+  assert.deepEqual(segundo.herramientas, herramientas);
   assert.equal((await solicitar(publicar, 409, primero)).codigo, "PERFIL_CONFLICTO");
   assert.deepEqual(await solicitar(publicar, 200), segundo);
   assert.deepEqual(await solicitar(publico, 200), { ...segundo, retrato: "" });
+  await solicitar(publicar, 200, { ...segundo, herramientas: [programa] });
+  assert.deepEqual((await solicitar(publico, 200)).herramientas, [programa]);
 });

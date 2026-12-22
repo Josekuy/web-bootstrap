@@ -16,7 +16,7 @@
 
 .admin-perfil__barra,
 .admin-perfil__porcentaje,
-.admin-perfil__vista-icono {
+.admin-perfil__nivel-herramienta {
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -78,14 +78,17 @@
   accent-color: var(--color-accent-text);
 }
 
-.admin-perfil__vista-icono {
-  color: var(--color-muted);
+.admin-perfil__porcentaje progress[data-tipo="personal"] {
+  accent-color: var(--color-cool-text);
 }
 
-.admin-perfil__vista-icono :is(img, svg) {
-  width: 2.5rem;
-  height: 2.5rem;
-  object-fit: contain;
+.admin-perfil__nivel-herramienta {
+  gap: clamp(1rem, 3vw, 2rem);
+  flex-wrap: wrap;
+}
+
+.admin-perfil__nivel-herramienta .nivel-herramienta {
+  width: 5.75rem;
 }
 
 .admin-perfil__retrato {

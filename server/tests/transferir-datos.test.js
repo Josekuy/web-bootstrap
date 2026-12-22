@@ -18,7 +18,7 @@ const perfilOrigen = {
     mostrarRetrato: false,
     trayectoria: [{ puesto: 'Diseñador', empresa: 'Estudio de prueba', inicio: '2021-03', fin: '' }],
     habilidades: [{ nombre: 'Diseño gráfico', tipo: 'profesional', porcentaje: 85 }],
-    herramientas: [{ nombre: 'React', icono: 'react' }],
+    herramientas: [{ nombre: 'React', icono: 'react' }, { nombre: 'Figma', icono: 'figma', porcentaje: 95 }],
   }),
 }
 const configuracionRemota = {
@@ -221,6 +221,7 @@ test('rechaza versiones, perfiles múltiples y documentos inválidos antes de ac
     (copia) => cambiarDocumento(copia, (documento) => { delete documento.descripcion }),
     (copia) => cambiarDocumento(copia, (documento) => { documento.campoAjeno = 'valor' }),
     (copia) => cambiarDocumento(copia, (documento) => { documento.habilidades[0].porcentaje = 101 }),
+    (copia) => cambiarDocumento(copia, (documento) => { documento.herramientas[0].porcentaje = -1 }),
     (copia) => cambiarDocumento(copia, (documento) => { documento.retrato = 'javascript:alert(1)' }),
     (copia) => cambiarDocumento(copia, (documento) => { documento.descripcion = '<script>alert(1)</script>' }),
   ]) {

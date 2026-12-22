@@ -111,7 +111,7 @@ Ilustración conserva Swiper y recibe opcionalmente la propiedad `ilustraciones`
 | `mostrarRetrato`, `retrato` | Booleano y URL HTTPS opcional. Con la imagen activada y la URL vacía se usa la ilustración local. Al ocultarla la respuesta pública vacía la URL. |
 | `trayectoria` | Lista de `{ puesto, empresa, inicio, fin }`. Fechas `YYYY-MM`. El fin vacío indica «Actualidad». |
 | `habilidades` | Lista de `{ nombre, tipo, porcentaje }`. Tipo `profesional` o `personal` y porcentaje entero de 0 a 100. |
-| `herramientas` | Lista de `{ nombre, icono }`. El icono admite un identificador de `src/data/herramientas.js` o una URL HTTPS. |
+| `herramientas` | Lista de `{ nombre, icono, porcentaje? }`. El icono admite un identificador de `src/data/herramientas.js` o una URL HTTPS. El porcentaje opcional es un entero de 0 a 100. Al omitir el campo se oculta el medidor. El valor 0 muestra un círculo vacío. |
 
 Los nombres, puestos y empresas admiten hasta 100 caracteres. Las URL admiten hasta 1000 caracteres sin credenciales.
 
